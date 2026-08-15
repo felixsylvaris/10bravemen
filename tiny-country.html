@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tiny Country — a small econ ledger</title>
+<style>
+  :root{
+    --paper: #EDE6D6;
+    --paper-dim: #E2D9C4;
+    --ink: #2B2A26;
+    --ink-soft: #6B6558;
+    --ledger: #435E4D;
+    --rust: #A6432B;
+    --gold: #B8892B;
+    --slate: #3E5C76;
+    --line: #C9BFA5;
+    --card: #F6F1E4;
+    --wine: #6E3B4F;
+    --grain: #A87F2E;
+    --tools: #47637A;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      repeating-linear-gradient(0deg, rgba(0,0,0,0.015) 0px, rgba(0,0,0,0.015) 1px, transparent 1px, transparent 24px),
+      var(--paper);
+    color:var(--ink);
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    padding: 18px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono{ font-family: "Courier New", Courier, monospace; }
+  .wrap{ max-width: 1200px; margin: 0 auto; }
+
+  /* ---------- header / ledger bar ---------- */
+  header.top{
+    display:flex; justify-content:space-between; align-items:flex-end;
+    border-bottom: 3px double var(--ink);
+    padding-bottom: 10px; margin-bottom: 14px; flex-wrap:wrap; gap:10px;
+  }
+  header.top h1{
+    font-size: 26px; letter-spacing: 0.5px; margin:0; font-weight:700;
+  }
+  header.top .subtitle{ font-size:12px; color:var(--ink-soft); font-style:italic; margin-top:2px;}
+  .stampbar{ display:flex; gap:10px; flex-wrap:wrap; }
+  .stamp{
+    background:var(--card); border:1px solid var(--line); border-radius:3px;
+    padding:6px 10px; min-width:88px; text-align:center;
+  }
+  .stamp .lbl{ font-size:9px; text-transform:uppercase; letter-spacing:1px; color:var(--ink-soft); }
+  .stamp .val{ font-family:"Courier New",monospace; font-size:17px; font-weight:700; margin-top:2px; }
+  .stamp.treasury .val{ color:var(--gold); }
+  .stamp.hunger .val{ color:var(--rust); }
+  .stamp.victory .val{ color:var(--ledger); }
+
+  button.turnbtn{
+    background:var(--ledger); color:var(--paper); border:none; border-radius:3px;
+    padding:10px 18px; font-family:Georgia,serif; font-weight:700; font-size:14px;
+    cursor:pointer; letter-spacing:0.5px;
+  }
+  button.turnbtn:hover{ background:#374f40; }
+  button.turnbtn:active{ transform: translateY(1px); }
+
+  /* ---------- layout ---------- */
+  .grid-layout{ display:grid; grid-template-columns: 1.5fr 1fr; gap:16px; }
+  @media (max-width: 880px){ .grid-layout{ grid-template-columns: 1fr; } }
+
+  section.panel{
+    background:var(--card); border:1px solid var(--line); border-radius:4px;
+    padding:12px 14px; margin-bottom:14px;
+  }
+  section.panel > h2{
+    font-size:13px; text-transform:uppercase; letter-spacing:1.5px; color:var(--ledger);
+    margin:0 0 10px 0; padding-bottom:6px; border-bottom:1px solid var(--line);
+  }
+  section.panel > h2 .hint{ text-transform:none; letter-spacing:0; font-style:italic; color:var(--ink-soft); font-size:11px; float:right; }
+
+  /* ---------- land grid ---------- */
+  .landgrid{ display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; }
+  .landbox{
+    border:1px solid var(--line); border-radius:3px; background:var(--paper-dim);
+    padding:8px; min-height:118px; display:flex; flex-direction:column; gap:5px;
+    position:relative;
+  }
+  .landbox.dragover{ outline:2px dashed var(--ledger); outline-offset:-2px; }
+  .landbox .lname{ font-size:11px; font-weight:700; }
+  .landbox .fert{ font-size:9px; color:var(--ink-soft); }
+  .landbox .fert.c1{color:var(--rust);} .landbox .fert.c5{color:var(--ledger);}
+  .landbox select.goodsel{
+    font-size:10px; font-family:"Courier New",monospace; border:1px solid var(--line);
+    background:var(--card); border-radius:2px; padding:1px 2px;
+  }
+  .landbox .prod{ font-size:9px; color:var(--ink-soft); font-family:"Courier New",monospace; }
+  .landbox .slot{ min-height:34px; display:flex; align-items:center; }
+  .landbox .toolflag{ position:absolute; top:6px; right:6px; font-size:12px; }
+
+  /* ---------- pop token ---------- */
+  .pop{
+    display:inline-flex; align-items:center; gap:5px; background:var(--card);
+    border:1px solid var(--ink); border-radius:14px; padding:2px 8px 2px 3px;
+    cursor:grab; font-size:11px; user-select:none;
+  }
+  .pop.selected{ outline:2px solid var(--rust); background:#fff2ea; }
+  .pop .dot{ width:9px; height:9px; border-radius:50%; flex:none; }
+  .pop .dot.grain{ background:var(--grain);} .pop .dot.wine{ background:var(--wine);} .pop .dot.tools{ background:var(--tools);}
+  .pop .feed{ font-size:11px; }
+  .pop .feed.f-1{ filter: saturate(1); color:var(--rust); }
+  .pop .feed.f0{ color:var(--ink-soft); }
+  .pop .feed.f1{ color:var(--ledger); }
+
+  .boxpops{ display:flex; flex-wrap:wrap; gap:5px; align-items:center; min-height:28px; }
+
+  .sideboxes .box{
+    border:1px solid var(--line); border-radius:3px; background:var(--paper-dim);
+    padding:8px 10px; margin-bottom:8px;
+  }
+  .sideboxes .box.dragover{ outline:2px dashed var(--ledger); outline-offset:-2px; }
+  .sideboxes .box h3{ font-size:11px; margin:0 0 6px 0; text-transform:uppercase; letter-spacing:1px; color:var(--ink-soft); }
+  .sideboxes .box .desc{ font-size:10px; color:var(--ink-soft); font-style:italic; margin-bottom:6px; }
+  .family-bar{ height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin-top:6px; }
+  .family-bar > i{ display:block; height:100%; background:var(--ledger); }
+  select.edusel{ font-size:9px; margin-left:4px; }
+
+  /* ---------- trade / tech / edu panels ---------- */
+  table.datatable{ width:100%; border-collapse:collapse; font-size:11px; }
+  table.datatable th{ text-align:left; font-weight:700; color:var(--ink-soft); text-transform:uppercase; font-size:9px; letter-spacing:0.5px; border-bottom:1px solid var(--line); padding:4px 3px;}
+  table.datatable td{ padding:5px 3px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  table.datatable td.mono{ font-family:"Courier New",monospace; }
+  input[type=number]{ width:52px; font-family:"Courier New",monospace; border:1px solid var(--line); border-radius:2px; padding:2px 4px;}
+  select{ font-family:Georgia,serif; border:1px solid var(--line); border-radius:2px; padding:2px 4px; background:var(--card); }
+  input[type=range]{ width:100%; accent-color: var(--ledger); }
+
+  .techrow{ display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:11px; }
+  .techrow .barwrap{ flex:1; height:8px; background:var(--line); border-radius:4px; overflow:hidden; }
+  .techrow .barwrap > i{ display:block; height:100%; background:var(--slate); }
+  .techrow .lvl{ font-family:"Courier New",monospace; width:44px; text-align:right; }
+
+  .pricebox{ display:flex; gap:10px; flex-wrap:wrap; }
+  .pricebox .pc{ background:var(--paper-dim); border:1px solid var(--line); border-radius:3px; padding:6px 10px; flex:1; min-width:90px; text-align:center;}
+  .pricebox .pc .g{ font-size:10px; text-transform:uppercase; color:var(--ink-soft); }
+  .pricebox .pc .p{ font-family:"Courier New",monospace; font-weight:700; font-size:15px; }
+  .pricebox .pc .stock{ font-size:9px; color:var(--ink-soft); }
+
+  .log{ font-size:11px; max-height:150px; overflow-y:auto; font-family:"Courier New",monospace; line-height:1.5; }
+  .log div.death{ color:var(--rust); }
+  .log div.birth{ color:var(--ledger); }
+  .log div.tech{ color:var(--slate); }
+
+  .helpline{ font-size:10px; color:var(--ink-soft); font-style:italic; margin-top:8px; }
+  .socialtick{ display:inline-flex; align-items:center; gap:3px; margin-left:4px; font-size:10px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div>
+      <h1>Tiny Country</h1>
+      <div class="subtitle">a small econ ledger &middot; don't worry, be happy</div>
+    </div>
+    <div class="stampbar">
+      <div class="stamp"><div class="lbl">Turn</div><div class="val" id="s-turn">1</div></div>
+      <div class="stamp treasury"><div class="lbl">Treasury</div><div class="val" id="s-treasury">0</div></div>
+      <div class="stamp"><div class="lbl">GDP</div><div class="val" id="s-gdp">0</div></div>
+      <div class="stamp hunger"><div class="lbl">Hunger Meter</div><div class="val" id="s-hunger">100</div></div>
+      <div class="stamp victory"><div class="lbl">Victory</div><div class="val" id="s-victory">0/100</div></div>
+      <div class="stamp"><div class="lbl">Population</div><div class="val" id="s-pop">0</div></div>
+      <button class="turnbtn" id="btn-turn">Process Turn ▸</button>
+    </div>
+  </header>
+
+  <div class="grid-layout">
+    <div>
+      <section class="panel">
+        <h2>Land <span class="hint">click a pop, then click a plot to assign &middot; drag also works</span></h2>
+        <div class="landgrid" id="landgrid"></div>
+      </section>
+
+      <section class="panel">
+        <h2>National Prices &amp; Stockpile</h2>
+        <div class="pricebox" id="pricebox"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Trade Tab <span class="hint">settled at world price</span></h2>
+        <table class="datatable">
+          <thead><tr><th>Good</th><th>World Price</th><th>Direction</th><th>Quantity</th></tr></thead>
+          <tbody id="tradebody"></tbody>
+        </table>
+      </section>
+
+      <section class="panel">
+        <h2>Log</h2>
+        <div class="log" id="log"></div>
+      </section>
+    </div>
+
+    <div class="sideboxes">
+      <div class="box" id="box-unemployed">
+        <h3>Unemployed</h3>
+        <div class="desc">No work. They still eat.</div>
+        <div class="boxpops" id="pops-unemployed"></div>
+      </div>
+
+      <div class="box" id="box-family">
+        <h3>Family</h3>
+        <div class="desc">Each pop here makes 1/15 child progress per turn.</div>
+        <div class="boxpops" id="pops-family"></div>
+        <div class="family-bar"><i id="family-bar-fill" style="width:0%"></i></div>
+      </div>
+
+      <div class="box" id="box-education">
+        <h3>Education</h3>
+        <div class="desc">1 coin/turn, +0.2 edu/turn in chosen subject.</div>
+        <div class="boxpops" id="pops-education"></div>
+      </div>
+
+      <section class="panel">
+        <h2>Technology</h2>
+        <label style="font-size:11px;">Research focus:
+          <select id="techfocus">
+            <option value="none">None</option>
+            <option value="grain">Grain</option>
+            <option value="wine">Wine</option>
+            <option value="tools">Tools</option>
+          </select>
+        </label>
+        <div style="margin-top:10px;" id="techrows"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Social Spending</h2>
+        <div class="desc" style="font-size:10px;color:var(--ink-soft);font-style:italic;">Tick a pop below to pay it 100c/turn from treasury, if funds allow.</div>
+        <div class="boxpops" id="pops-social" style="margin-top:8px;"></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============================ CONSTANTS ============================ */
+const GLOBAL_PRICE = { grain: 10, wine: 30, tools: 30 };
+const BASE_PROD = { grain: 10, wine: 5 };
+const DEMAND_PER_POP = { grain: 10, wine: 5, tools: 1 };
+const FERT_TABLE = [
+  { cls:1, mod:0.8, freq:0.2 },
+  { cls:2, mod:0.9, freq:0.3 },
+  { cls:3, mod:1.0, freq:0.4 },
+  { cls:4, mod:1.1, freq:0.1 },
+  { cls:5, mod:1.2, freq:0.1 },
+];
+const NAME_POOL = ["Anke","Borin","Cael","Dessa","Eiro","Fenn","Gyla","Hesk","Ione","Jarv",
+  "Kelda","Lorn","Mira","Nyle","Osk","Pella","Quen","Rasha","Sten","Tovi"];
+
+/* ============================ STATE ============================ */
+let state = null;
+
+function freshState(){
+  return {
+    turn: 1,
+    treasury: 50,
+    hungerMeter: 100,
+    victoryMeter: 0,
+    gdp: 0,
+    nextBirthOrder: 0,
+    nextPopId: 1,
+    stockpile: { grain: 0, wine: 0, tools: 0 },
+    localPrice: { grain: GLOBAL_PRICE.grain, wine: GLOBAL_PRICE.wine, tools: GLOBAL_PRICE.tools },
+    tech: { grain:{level:0,progress:0}, wine:{level:0,progress:0}, tools:{level:0,progress:0} },
+    techFocus: "none",
+    trade: { grain:{dir:"none",qty:0}, wine:{dir:"none",qty:0}, tools:{dir:"none",qty:0} },
+    familyProgress: 0,
+    land: [],
+    pops: [],
+    log: [],
+  };
+}
+
+function pickFertility(){
+  let r = Math.random();
+  let acc = 0;
+  for(const f of FERT_TABLE){
+    acc += f.freq;
+    if(r <= acc) return f;
+  }
+  return FERT_TABLE[2];
+}
+
+function makePop(name, favSector, opts){
+  opts = opts || {};
+  const p = {
+    id: state.nextPopId++,
+    name: name,
+    favSector: favSector,
+    edu: { grain:0, wine:0, tools:0 },
+    pocket: opts.pocket !== undefined ? opts.pocket : 20,
+    feedStatus: 0,
+    location: opts.location || { type:"unemployed" },
+    eduSubject: "grain",
+    social: false,
+    birthOrder: state.nextBirthOrder++,
+    alive: true,
+  };
+  state.pops.push(p);
+  return p;
+}
+
+function initGame(){
+  state = freshState();
+  const landNames = ["Northmere","Thornfield","Old Stead","Rivergate","Hollow Croft",
+    "East Marsh","Sunmoor","Stonewick","Fen Hollow"];
+  for(let i=0;i<9;i++){
+    const fert = pickFertility();
+    state.land.push({
+      id: i, name: landNames[i], fertClass: fert.cls, fertMod: fert.mod,
+      good: "grain", workerId: null, hasTools: false,
+    });
+  }
+  // 9 workers + 1 unemployed
+  const sectors = ["Grain","Wine","Tools"];
+  for(let i=0;i<9;i++){
+    const p = makePop(NAME_POOL[i % NAME_POOL.length]+"-"+(i+1), sectors[i%3], {
+      location: { type:"land", index:i }
+    });
+    state.land[i].workerId = p.id;
+  }
+  makePop(NAME_POOL[9], sectors[0], { location: { type:"unemployed" } });
+  addLog("A tiny country is founded. Nine plots worked, one pair of idle hands.", "birth");
+}
+
+/* ============================ HELPERS ============================ */
+function pop(id){ return state.pops.find(p=>p.id===id && p.alive); }
+function popsIn(typeFilter){
+  return state.pops.filter(p=>p.alive && typeFilter(p.location))
+    .sort((a,b)=>a.birthOrder-b.birthOrder);
+}
+function landOf(index){ return state.land[index]; }
+function eduLevel(p, good){ return Math.min(2, Math.floor(p.edu[good] + 1e-9)); }
+function popCount(){ return state.pops.filter(p=>p.alive).length; }
+function addLog(msg, cls){
+  state.log.unshift({turn:state.turn, msg:msg, cls:cls||""});
+  if(state.log.length>60) state.log.pop();
+}
+function clamp(v,lo,hi){ return Math.max(lo, Math.min(hi, v)); }
+
+/* ============================ MOVEMENT ============================ */
+let selectedPopId = null;
+
+function tryMovePop(popId, dest){
+  const p = pop(popId);
+  if(!p) return;
+  // free the old land slot if applicable
+  if(p.location.type === "land"){
+    state.land[p.location.index].workerId = null;
+  }
+  if(dest.type === "land"){
+    const box = state.land[dest.index];
+    if(box.workerId !== null && box.workerId !== popId){
+      addLog(box.name+" already has a worker.", "");
+      // restore old location (no-op, already cleared) -- put back
+      if(p.location.type==="land") state.land[p.location.index].workerId = p.id;
+      return;
+    }
+    box.workerId = popId;
+  }
+  p.location = dest;
+  render();
+}
+
+/* ============================ TURN PROCESSING ============================ */
+function processTurn(){
+  const t = state.turn;
+  let turnProduction = { grain:0, wine:0, tools:0 };
+
+  // 1. Tool purchase — one tool per worked land box, price = current local tool price
+  for(const box of state.land){
+    box.hasTools = false;
+    if(box.workerId === null) continue;
+    const w = pop(box.workerId);
+    const price = state.localPrice.tools;
+    if(w && w.pocket >= price){
+      w.pocket -= price; // spent into the tool trade, leaves the pop economy
+      box.hasTools = true;
+    }
+  }
+
+  // 2. Production
+  const payoutPrice = { grain: state.localPrice.grain, wine: state.localPrice.wine }; // last turn's closing price
+  const boxOutputs = []; // {workerId, good, amount}
+  for(const box of state.land){
+    if(box.workerId === null) continue;
+    const w = pop(box.workerId);
+    const base = BASE_PROD[box.good];
+    const techLvl = state.tech[box.good].level;
+    const edu = eduLevel(w, box.good);
+    const amount = (base + (box.hasTools?5:0)) * box.fertMod * (1+0.5*techLvl) * (1+0.1*edu);
+    state.stockpile[box.good] += amount;
+    turnProduction[box.good] += amount;
+    boxOutputs.push({ workerId: box.workerId, good: box.good, amount: amount });
+  }
+
+  // 3. Farmer payment at last closing local price
+  for(const o of boxOutputs){
+    const w = pop(o.workerId);
+    if(w) w.pocket += o.amount * payoutPrice[o.good];
+  }
+
+  // 4. Trade (settled at world price, funded/credited via treasury)
+  for(const good of ["grain","wine","tools"]){
+    const tr = state.trade[good];
+    if(tr.dir === "import" && tr.qty > 0){
+      const cost = tr.qty * GLOBAL_PRICE[good];
+      const affordableQty = state.treasury >= cost ? tr.qty : Math.floor(state.treasury / GLOBAL_PRICE[good]);
+      const realCost = affordableQty * GLOBAL_PRICE[good];
+      state.treasury -= realCost;
+      state.stockpile[good] += affordableQty;
+      if(affordableQty>0) addLog("Imported "+affordableQty+" "+good+" for "+realCost.toFixed(0)+"c.", "");
+    } else if(tr.dir === "export" && tr.qty > 0){
+      const qty = Math.min(tr.qty, state.stockpile[good]);
+      const revenue = qty * GLOBAL_PRICE[good];
+      state.stockpile[good] -= qty;
+      state.treasury += revenue;
+      if(qty>0) addLog("Exported "+qty+" "+good+" for "+revenue.toFixed(0)+"c.", "");
+    }
+  }
+
+  // 5. Recalculate local price (once, post-trade) — only recalc point this turn
+  const pc = popCount() || 1;
+  for(const good of ["grain","wine","tools"]){
+    const demand = pc * DEMAND_PER_POP[good];
+    const ratio = demand / (state.stockpile[good] + 1);
+    state.localPrice[good] = GLOBAL_PRICE[good] * clamp(ratio, 0.5, 2);
+  }
+
+  // 6. Morning market — birth order scan, price locked
+  const scanOrder = popsIn(()=>true);
+  let hungryCount = 0, wellFedCount = 0;
+  for(const p of scanOrder){
+    p.feedStatus = 0;
+    // round 1: 5 grain
+    const grainCost1 = 5 * state.localPrice.grain;
+    if(p.pocket >= grainCost1 && state.stockpile.grain >= 5){
+      p.pocket -= grainCost1;
+      state.stockpile.grain -= 5;
+      state.treasury += grainCost1 * 0.2; // 20% survives as tax, 80% destroyed
+      // round 2: 5 more grain + wine
+      const grainCost2 = 5 * state.localPrice.grain;
+      const wineCost = 5 * state.localPrice.wine;
+      const canGrain2 = p.pocket >= grainCost2 && state.stockpile.grain >= 5;
+      const canWine = p.pocket >= (canGrain2? grainCost2:0) + wineCost && state.stockpile.wine >= 5;
+      if(canGrain2 && canWine){
+        p.pocket -= grainCost2; state.stockpile.grain -= 5; state.treasury += grainCost2*0.2;
+        p.pocket -= wineCost; state.stockpile.wine -= 5; state.treasury += wineCost*0.2;
+        p.feedStatus = 1;
+        wellFedCount++;
+      } else {
+        p.feedStatus = 0;
+      }
+    } else {
+      p.feedStatus = -1;
+      hungryCount++;
+      state.hungerMeter -= 1;
+    }
+    // victory: employed + well-fed
+    if(p.feedStatus === 1 && p.location.type === "land"){
+      state.victoryMeter += 1;
+    }
+  }
+
+  // 7. Education
+  for(const p of popsIn(l=>l.type==="education")){
+    if(p.pocket >= 1){
+      p.pocket -= 1;
+      state.treasury += 1;
+      const subj = p.eduSubject;
+      p.edu[subj] = Math.min(2, p.edu[subj] + 0.2);
+    }
+  }
+
+  // 8. Tech research
+  if(state.techFocus !== "none"){
+    const T = state.tech[state.techFocus];
+    if(T.level < 10){
+      const cost = 1 + T.level;
+      if(state.treasury >= cost){
+        state.treasury -= cost;
+        T.progress += 0.2;
+        if(T.progress >= 1){
+          T.progress -= 1;
+          T.level += 1;
+          addLog(state.techFocus+" technology advanced to level "+T.level+".", "tech");
+        }
+      }
+    }
+  }
+
+  // 9. Family box
+  const famPops = popsIn(l=>l.type==="family");
+  if(famPops.length>0){
+    state.familyProgress += famPops.length * (1/15);
+    if(state.familyProgress >= 1){
+      state.familyProgress -= 1;
+      const name = NAME_POOL[Math.floor(Math.random()*NAME_POOL.length)]+"-"+(state.nextPopId);
+      const sectors = ["Grain","Wine","Tools"];
+      makePop(name, sectors[Math.floor(Math.random()*3)], { location:{type:"unemployed"}, pocket:0 });
+      addLog("A child is born: "+name+".", "birth");
+    }
+  }
+
+  // 10. Social spending
+  for(const p of state.pops.filter(p=>p.alive && p.social)){
+    if(state.treasury >= 100){
+      state.treasury -= 100;
+      p.pocket += 100;
+    }
+  }
+
+  // 11. Death check
+  if(state.hungerMeter <= 0){
+    const alivePops = state.pops.filter(p=>p.alive);
+    if(alivePops.length>0){
+      const victim = alivePops[Math.floor(Math.random()*alivePops.length)];
+      victim.alive = false;
+      if(victim.location.type==="land") state.land[victim.location.index].workerId = null;
+      addLog(victim.name+" has died of hunger.", "death");
+    }
+    state.hungerMeter = 100;
+  }
+
+  // 12. GDP (decorative)
+  state.gdp = GLOBAL_PRICE.grain*turnProduction.grain + GLOBAL_PRICE.wine*turnProduction.wine + GLOBAL_PRICE.tools*turnProduction.tools;
+
+  addLog("Turn "+t+" closed. "+hungryCount+" hungry, "+wellFedCount+" well-fed.", "");
+  state.turn += 1;
+  render();
+}
+
+/* ============================ RENDER ============================ */
+function popToken(p){
+  const el = document.createElement("div");
+  el.className = "pop" + (selectedPopId===p.id ? " selected":"");
+  el.draggable = true;
+  el.dataset.popId = p.id;
+  const dotClass = p.favSector.toLowerCase();
+  const feedSymbol = p.feedStatus===1 ? "☺" : (p.feedStatus===-1 ? "☹" : "·");
+  el.innerHTML = '<span class="dot '+dotClass+'"></span>'+
+    '<span>'+p.name+'</span>'+
+    '<span class="feed f'+p.feedStatus+'">'+feedSymbol+'</span>'+
+    '<span class="mono" style="font-size:9px;color:var(--ink-soft);">'+Math.round(p.pocket)+'c</span>';
+  el.title = p.name+" — fav: "+p.favSector+" — edu G"+p.edu.grain.toFixed(1)+"/W"+p.edu.wine.toFixed(1)+"/T"+p.edu.tools.toFixed(1)+" — pocket "+p.pocket.toFixed(1)+"c";
+  el.addEventListener("click", (e)=>{
+    e.stopPropagation();
+    selectedPopId = (selectedPopId===p.id) ? null : p.id;
+    render();
+  });
+  el.addEventListener("dragstart", (e)=>{
+    e.dataTransfer.setData("text/plain", String(p.id));
+  });
+  return el;
+}
+
+function attachDropZone(el, dest){
+  el.addEventListener("dragover", (e)=>{ e.preventDefault(); el.classList.add("dragover"); });
+  el.addEventListener("dragleave", ()=> el.classList.remove("dragover"));
+  el.addEventListener("drop", (e)=>{
+    e.preventDefault(); el.classList.remove("dragover");
+    const id = parseInt(e.dataTransfer.getData("text/plain"), 10);
+    if(id) tryMovePop(id, dest);
+  });
+  el.addEventListener("click", ()=>{
+    if(selectedPopId !== null){
+      tryMovePop(selectedPopId, dest);
+      selectedPopId = null;
+    }
+  });
+}
+
+function renderLandGrid(){
+  const grid = document.getElementById("landgrid");
+  grid.innerHTML = "";
+  state.land.forEach((box, i)=>{
+    const div = document.createElement("div");
+    div.className = "landbox";
+    const w = box.workerId!==null ? pop(box.workerId) : null;
+    const fertClassStr = "c"+box.fertClass;
+    const techLvl = state.tech[box.good].level;
+    const edu = w ? eduLevel(w, box.good) : 0;
+    const base = BASE_PROD[box.good];
+    const estProd = w ? ((base + (box.hasTools?5:0)) * box.fertMod * (1+0.5*techLvl) * (1+0.1*edu)) : 0;
+    div.innerHTML =
+      '<div class="lname">'+box.name+' <span class="toolflag">'+(box.hasTools?"🔧":"")+'</span></div>'+
+      '<div class="fert '+fertClassStr+'">fertility class '+box.fertClass+' ('+(box.fertMod>=1?"+":"")+Math.round((box.fertMod-1)*100)+'%)</div>'+
+      '<select class="goodsel" data-idx="'+i+'">'+
+        '<option value="grain"'+(box.good==="grain"?" selected":"")+'>Grain</option>'+
+        '<option value="wine"'+(box.good==="wine"?" selected":"")+'>Wine</option>'+
+      '</select>'+
+      '<div class="slot" data-slot="'+i+'"></div>'+
+      '<div class="prod">'+(w ? "≈"+estProd.toFixed(1)+" "+box.good+"/turn" : "no worker")+'</div>';
+    grid.appendChild(div);
+    const select = div.querySelector("select.goodsel");
+    select.addEventListener("change", (e)=>{
+      state.land[i].good = e.target.value;
+      render();
+    });
+    const slot = div.querySelector(".slot");
+    if(w) slot.appendChild(popToken(w));
+    attachDropZone(div, { type:"land", index:i });
+  });
+}
+
+function renderSideBoxes(){
+  const unemployed = document.getElementById("pops-unemployed");
+  unemployed.innerHTML = "";
+  popsIn(l=>l.type==="unemployed").forEach(p=>unemployed.appendChild(popToken(p)));
+  attachDropZone(document.getElementById("box-unemployed"), { type:"unemployed" });
+
+  const family = document.getElementById("pops-family");
+  family.innerHTML = "";
+  popsIn(l=>l.type==="family").forEach(p=>family.appendChild(popToken(p)));
+  attachDropZone(document.getElementById("box-family"), { type:"family" });
+  document.getElementById("family-bar-fill").style.width = Math.round(state.familyProgress*100)+"%";
+
+  const edu = document.getElementById("pops-education");
+  edu.innerHTML = "";
+  popsIn(l=>l.type==="education").forEach(p=>{
+    const wrap = document.createElement("span");
+    wrap.style.display = "inline-flex";
+    wrap.style.alignItems = "center";
+    wrap.appendChild(popToken(p));
+    const sel = document.createElement("select");
+    sel.className = "edusel";
+    ["grain","wine","tools"].forEach(subj=>{
+      const opt = document.createElement("option");
+      opt.value = subj; opt.textContent = subj;
+      if(p.eduSubject===subj) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    sel.addEventListener("change", (e)=>{ p.eduSubject = e.target.value; });
+    wrap.appendChild(sel);
+    edu.appendChild(wrap);
+  });
+  attachDropZone(document.getElementById("box-education"), { type:"education" });
+
+  const social = document.getElementById("pops-social");
+  social.innerHTML = "";
+  state.pops.filter(p=>p.alive).sort((a,b)=>a.birthOrder-b.birthOrder).forEach(p=>{
+    const wrap = document.createElement("label");
+    wrap.className = "socialtick";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = p.social;
+    cb.addEventListener("change", ()=>{ p.social = cb.checked; });
+    wrap.appendChild(cb);
+    const nm = document.createElement("span");
+    nm.textContent = p.name;
+    wrap.appendChild(nm);
+    social.appendChild(wrap);
+  });
+}
+
+function renderPrices(){
+  const box = document.getElementById("pricebox");
+  box.innerHTML = "";
+  ["grain","wine","tools"].forEach(good=>{
+    const pc = document.createElement("div");
+    pc.className = "pc";
+    pc.innerHTML = '<div class="g">'+good+'</div>'+
+      '<div class="p">'+state.localPrice[good].toFixed(2)+'c</div>'+
+      '<div class="stock">stock: '+state.stockpile[good].toFixed(1)+'</div>';
+    box.appendChild(pc);
+  });
+}
+
+function renderTrade(){
+  const body = document.getElementById("tradebody");
+  body.innerHTML = "";
+  ["grain","wine","tools"].forEach(good=>{
+    const tr = document.createElement("tr");
+    tr.innerHTML =
+      '<td>'+good+'</td>'+
+      '<td class="mono">'+GLOBAL_PRICE[good]+'c</td>'+
+      '<td><select data-good="'+good+'" class="tradedir">'+
+        '<option value="none">—</option>'+
+        '<option value="import">Import</option>'+
+        '<option value="export">Export</option>'+
+      '</select></td>'+
+      '<td><input type="number" min="0" step="1" class="tradeqty" data-good="'+good+'" value="'+state.trade[good].qty+'"></td>';
+    body.appendChild(tr);
+    tr.querySelector(".tradedir").value = state.trade[good].dir;
+    tr.querySelector(".tradedir").addEventListener("change", (e)=>{ state.trade[good].dir = e.target.value; });
+    tr.querySelector(".tradeqty").addEventListener("input", (e)=>{ state.trade[good].qty = Math.max(0, parseInt(e.target.value,10)||0); });
+  });
+}
+
+function renderTech(){
+  document.getElementById("techfocus").value = state.techFocus;
+  const wrap = document.getElementById("techrows");
+  wrap.innerHTML = "";
+  ["grain","wine","tools"].forEach(good=>{
+    const T = state.tech[good];
+    const row = document.createElement("div");
+    row.className = "techrow";
+    row.innerHTML = '<div style="width:44px;">'+good+'</div>'+
+      '<div class="barwrap"><i style="width:'+(T.progress*100)+'%"></i></div>'+
+      '<div class="lvl">Lv '+T.level+'/10</div>';
+    wrap.appendChild(row);
+  });
+}
+
+function renderLog(){
+  const log = document.getElementById("log");
+  log.innerHTML = "";
+  state.log.slice(0,40).forEach(entry=>{
+    const d = document.createElement("div");
+    d.className = entry.cls;
+    d.textContent = "T"+entry.turn+" — "+entry.msg;
+    log.appendChild(d);
+  });
+}
+
+function renderStatusBar(){
+  document.getElementById("s-turn").textContent = state.turn;
+  document.getElementById("s-treasury").textContent = Math.round(state.treasury);
+  document.getElementById("s-gdp").textContent = Math.round(state.gdp);
+  document.getElementById("s-hunger").textContent = state.hungerMeter;
+  document.getElementById("s-victory").textContent = Math.min(state.victoryMeter,999)+"/100";
+  document.getElementById("s-pop").textContent = popCount();
+}
+
+function render(){
+  renderStatusBar();
+  renderLandGrid();
+  renderSideBoxes();
+  renderPrices();
+  renderTrade();
+  renderTech();
+  renderLog();
+}
+
+/* ============================ INIT / EVENTS ============================ */
+document.getElementById("btn-turn").addEventListener("click", processTurn);
+document.getElementById("techfocus").addEventListener("change", (e)=>{ state.techFocus = e.target.value; });
+document.body.addEventListener("click", ()=>{ /* clicking empty space clears selection */ });
+
+initGame();
+render();
+
+})();
+</script>
+</body>
+</html>
