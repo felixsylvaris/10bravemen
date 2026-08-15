@@ -47,7 +47,12 @@ There is education box. Each pop in education box cost 1 coin. Each turn in box 
 We pick drop down list what we want to progress. There is Grain, Wine, Tools. Each ear we can make 1/5 progress to next level. There are 10 levels for each. We can pick None. It cost 1+levelpresent coins to research. 
 
 ### Wages
-We are hyper capitalist for now. At start of turn Each farm sells own good for national price and adds it to the own pocket. pop Object should have pocket property. Which is money account. 
+We are hyper capitalist for now. At start of turn Each farm sells own good for national price and adds it to the own pocket. pop Object should have pocket property. Which is money account. We asume we are society  of small enterprices. 
+
+### Local prices
+For each good we calculate estimate demand = pop.no. * {Grain:10, Wine:5,Tools:1} 
+National stockpile: Unsold but present goods hit national stockpile. We are very good at preservation. 
+Local price = Base*Max(0.5, Min(2,Estimatedemand/Stockile))
 
 ### International market
 There is only one. And we teleport goods. 
@@ -73,6 +78,15 @@ It has 100 value, each time pop cant buy grain out of pocket it has -1 for each 
 
 **Social Spending**
 We can tickbox pop to give it 100 coins each turn
+
+## Taxes
+Each time pop buys wine or grain we get 20% of that money for tresure. Tools use fancy VAT magic and avoid tax. 
+
+#### GDP
+GDP is equal World price[]*OurProduction[]
+It is visible, but does nothing, which is totally different from real world. 
+
+
 
 # Are you winnin Pop?
 There is victory meter 0/100. 
