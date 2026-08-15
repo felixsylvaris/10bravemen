@@ -58,10 +58,10 @@ Pops are persistent objects, can be named, and are immortal except for hunger-dr
 - Feed status (see Morning Market below)
 
 ### Education
-There is an Education box. Each pop placed there costs 1 coin per turn and gains 0.2 education per turn in a selected subject, chosen from a dropdown (e.g. Grain, Wine, Tools). Education is tracked per subject, e.g. `{Grain: [0, 0.2, 0.4, ...]}`.
+There is an Education box. Each pop placed there costs 1 coin per turn and gains 0.2 education per turn in a selected subject, chosen from a dropdown (e.g. Grain, Wine, Tools). Education is tracked per subject, e.g. `{Grain: [0, 0.2, 0.4, ...]}`. We start at all 0 level. 
 
 ### Tech
-A dropdown lets us pick a research focus: Grain, Wine, Tools, or None. Each turn, 1/5 progress is made toward the next tech level in the chosen subject. There are 10 levels per subject. Research costs `1 + current_level` coins per turn.
+A dropdown lets us pick a research focus: Grain, Wine, Tools, or None. Each turn, 1/5 progress is made toward the next tech level in the chosen subject. There are 10 levels per subject. Research costs `1 + current_level` coins per turn. We start at 0,0,0 tech. 
 
 ---
 
