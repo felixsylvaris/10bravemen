@@ -430,11 +430,12 @@ function processTurn(){
   }
 
   // 5. Recalculate local price (once, post-trade) — only recalc point this turn
+  // changed floor of local pricces to 20%
   const pc = popCount() || 1;
   for(const good of ["grain","wine","tools"]){
     const demand = pc * DEMAND_PER_POP[good];
     const ratio = demand / (state.stockpile[good] + 1);
-    state.localPrice[good] = GLOBAL_PRICE[good] * clamp(ratio, 0.5, 2);
+    state.localPrice[good] = GLOBAL_PRICE[good] * clamp(ratio, 0.2, 2);
   }
 
   // 6. Morning market — birth order scan, price locked
