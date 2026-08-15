@@ -244,14 +244,14 @@
 "use strict";
 
 /* ============================ CONSTANTS ============================ */
-const GLOBAL_PRICE = { grain: 10, wine: 30, tools: 30 };
+const GLOBAL_PRICE = { grain: 10, wine: 30, tools: 60 };
 const BASE_PROD = { grain: 10, wine: 5 };
 const DEMAND_PER_POP = { grain: 10, wine: 5, tools: 1 };
 const FERT_TABLE = [
   { cls:1, mod:0.8, freq:0.2 },
-  { cls:2, mod:0.9, freq:0.3 },
-  { cls:3, mod:1.0, freq:0.4 },
-  { cls:4, mod:1.1, freq:0.1 },
+  { cls:2, mod:0.9, freq:0.2 },
+  { cls:3, mod:1.0, freq:0.3 },
+  { cls:4, mod:1.1, freq:0.2 },
   { cls:5, mod:1.2, freq:0.1 },
 ];
 const NAME_POOL = ["Anke","Borin","Cael","Dessa","Eiro","Fenn","Gyla","Hesk","Ione","Jarv",
@@ -474,12 +474,12 @@ function processTurn(){
 
   // 7. Education
   for(const p of popsIn(l=>l.type==="education")){
-    if(p.pocket >= 1){
-      p.pocket -= 1;
-      state.treasury += 1;
-      const subj = p.eduSubject;
-      p.edu[subj] = Math.min(2, p.edu[subj] + 0.2);
-    }
+    // we establish national education, or by the methodist church. 
+    if(state.treasury >= 1){
+        state.treasury -= 1;
+        const subj = p.eduSubject;
+        p.edu[subj] = Math.min(2, p.edu[subj] + 0.2);
+      }
   }
 
   // 8. Tech research
@@ -515,8 +515,8 @@ function processTurn(){
   // 10. Social spending
   for(const p of state.pops.filter(p=>p.alive && p.social)){
     if(state.treasury >= 100){
-      state.treasury -= 100;
-      p.pocket += 100;
+      state.treasury -= 70;
+      p.pocket += 70;
     }
   }
 
