@@ -290,7 +290,7 @@ function freshState(){
   return {
     turn: 1,
     treasury: 50,
-    marketFund: 2000, // caps how much new money can enter the economy via farmer payment each turn
+    marketFund: 4000, // caps how much new money can enter the economy via farmer payment each turn
     hungerMeter: 100,
     victoryMeter: 0,
     gdp: 0,
@@ -483,7 +483,7 @@ function processTurn(){
   const pc = popCount() || 1;
   for(const good of ["grain","wine","tools"]){
     const demand = pc * DEMAND_PER_POP[good];
-    const ratio = demand / (state.stockpile[good] + 1);
+    const ratio = demand / (10*(state.stockpile[good]) + 1);
     state.localPrice[good] = GLOBAL_PRICE[good] * clamp(ratio, 0.2, 2);
     const rate = state.taxRate[good] || 0; // tools: no tax window, rate stays 0
     state.retailPrice[good] = state.localPrice[good] * (1 + rate);
@@ -564,7 +564,7 @@ function processTurn(){
       const cost = 1 + T.level;
       if(state.treasury >= cost){
         state.treasury -= cost;
-        T.progress += 0.2;
+        T.progress += 0.1;
         if(T.progress >= 1){
           T.progress -= 1;
           T.level += 1;
