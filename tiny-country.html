@@ -138,10 +138,15 @@
   .techrow .lvl{ font-family:"Courier New",monospace; width:44px; text-align:right; }
 
   .pricebox{ display:flex; gap:10px; flex-wrap:wrap; }
-  .pricebox .pc{ background:var(--paper-dim); border:1px solid var(--line); border-radius:3px; padding:6px 10px; flex:1; min-width:90px; text-align:center;}
+  .pricebox .pc{ background:var(--paper-dim); border:1px solid var(--line); border-radius:3px; padding:6px 10px; flex:1; min-width:110px; text-align:center;}
   .pricebox .pc .g{ font-size:10px; text-transform:uppercase; color:var(--ink-soft); }
   .pricebox .pc .p{ font-family:"Courier New",monospace; font-weight:700; font-size:15px; }
+  .pricebox .pc .p2{ font-family:"Courier New",monospace; font-size:11px; color:var(--rust); }
   .pricebox .pc .stock{ font-size:9px; color:var(--ink-soft); }
+
+  .taxrow{ display:flex; align-items:center; gap:8px; margin-bottom:8px; font-size:11px; }
+  .taxrow .lbl{ width:46px; }
+  .taxrow .val{ width:36px; text-align:right; font-family:"Courier New",monospace; }
 
   .log{ font-size:11px; max-height:150px; overflow-y:auto; font-family:"Courier New",monospace; line-height:1.5; }
   .log div.death{ color:var(--rust); }
@@ -150,6 +155,8 @@
 
   .helpline{ font-size:10px; color:var(--ink-soft); font-style:italic; margin-top:8px; }
   .socialtick{ display:inline-flex; align-items:center; gap:3px; margin-left:4px; font-size:10px;}
+  .ssamount{ display:flex; align-items:center; gap:6px; font-size:11px; margin-bottom:8px; }
+  .ssamount input{ width:60px; }
 </style>
 </head>
 <body>
@@ -163,6 +170,7 @@
     <div class="stampbar">
       <div class="stamp"><div class="lbl">Turn</div><div class="val" id="s-turn">1</div></div>
       <div class="stamp treasury"><div class="lbl">Treasury</div><div class="val" id="s-treasury">0</div></div>
+      <div class="stamp treasury"><div class="lbl">Market Fund</div><div class="val" id="s-marketfund">0</div></div>
       <div class="stamp"><div class="lbl">GDP</div><div class="val" id="s-gdp">0</div></div>
       <div class="stamp hunger"><div class="lbl">Hunger Meter</div><div class="val" id="s-hunger">100</div></div>
       <div class="stamp victory"><div class="lbl">Victory</div><div class="val" id="s-victory">0/100</div></div>
@@ -179,8 +187,13 @@
       </section>
 
       <section class="panel">
-        <h2>National Prices &amp; Stockpile</h2>
+        <h2>National Prices &amp; Stockpile <span class="hint">producer price / retail price</span></h2>
         <div class="pricebox" id="pricebox"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Taxes <span class="hint">markup added to producer price at the till</span></h2>
+        <div id="taxrows"></div>
       </section>
 
       <section class="panel">
@@ -213,7 +226,7 @@
 
       <div class="box" id="box-education">
         <h3>Education</h3>
-        <div class="desc">1 coin/turn, +0.2 edu/turn in chosen subject.</div>
+        <div class="desc">Publicly funded: 1 coin/turn from treasury, +0.2 edu/turn in chosen subject.</div>
         <div class="boxpops" id="pops-education"></div>
       </div>
 
@@ -232,7 +245,12 @@
 
       <section class="panel">
         <h2>Social Spending</h2>
-        <div class="desc" style="font-size:10px;color:var(--ink-soft);font-style:italic;">Tick a pop below to pay it 100c/turn from treasury, if funds allow.</div>
+        <div class="ssamount">
+          <span>Payout amount:</span>
+          <input type="number" id="ss-amount" min="0" step="5">
+          <span>c/turn per ticked pop</span>
+        </div>
+        <div class="desc" style="font-size:10px;color:var(--ink-soft);font-style:italic;">Tick a pop below to pay it from treasury, if funds allow.</div>
         <div class="boxpops" id="pops-social" style="margin-top:8px;"></div>
       </section>
     </div>
@@ -247,6 +265,14 @@
 const GLOBAL_PRICE = { grain: 10, wine: 30, tools: 60 };
 const BASE_PROD = { grain: 10, wine: 5 };
 const DEMAND_PER_POP = { grain: 10, wine: 5, tools: 1 };
+const WASTE_RATE = { grain: 0.10, wine: 0.05, tools: 0.05 }; // fraction of stockpile lost at end of turn, rounded down
+// When producer price sags well below global price, the market auto-dumps a slice abroad rather than
+// hoarding a glut forever. Tiers checked deepest-first; only one tier applies (not stacked).
+const AUTO_EXPORT_TIERS = [
+  { maxRatio: 0.25, sellFrac: 0.30 },
+  { maxRatio: 0.50, sellFrac: 0.20 },
+  { maxRatio: 0.75, sellFrac: 0.10 },
+];
 const FERT_TABLE = [
   { cls:1, mod:0.8, freq:0.2 },
   { cls:2, mod:0.9, freq:0.2 },
@@ -264,17 +290,23 @@ function freshState(){
   return {
     turn: 1,
     treasury: 50,
+    marketFund: 2000, // caps how much new money can enter the economy via farmer payment each turn
     hungerMeter: 100,
     victoryMeter: 0,
     gdp: 0,
     nextBirthOrder: 0,
     nextPopId: 1,
     stockpile: { grain: 0, wine: 0, tools: 0 },
+    // producer price: what farmers get paid on, driven by stockpile/demand
     localPrice: { grain: GLOBAL_PRICE.grain, wine: GLOBAL_PRICE.wine, tools: GLOBAL_PRICE.tools },
+    // retail price: what pops pay at the morning market = producer price * (1 + taxRate)
+    retailPrice: { grain: GLOBAL_PRICE.grain, wine: GLOBAL_PRICE.wine, tools: GLOBAL_PRICE.tools },
+    taxRate: { grain: 0.05, wine: 0.10 }, // tools has no consumer tax window (pops don't buy tools directly)
     tech: { grain:{level:0,progress:0}, wine:{level:0,progress:0}, tools:{level:0,progress:0} },
     techFocus: "none",
     trade: { grain:{dir:"none",qty:0}, wine:{dir:"none",qty:0}, tools:{dir:"none",qty:0} },
     familyProgress: 0,
+    socialSecurityAmount: 60,
     land: [],
     pops: [],
     log: [],
@@ -377,7 +409,7 @@ function processTurn(){
   const t = state.turn;
   let turnProduction = { grain:0, wine:0, tools:0 };
 
-  // 1. Tool purchase — one tool per worked land box, price = current local tool price
+  // 1. Tool purchase — one tool per worked land box, price = current producer price of tools
   for(const box of state.land){
     box.hasTools = false;
     if(box.workerId === null) continue;
@@ -390,7 +422,7 @@ function processTurn(){
   }
 
   // 2. Production
-  const payoutPrice = { grain: state.localPrice.grain, wine: state.localPrice.wine }; // last turn's closing price
+  const payoutPrice = { grain: state.localPrice.grain, wine: state.localPrice.wine }; // last turn's closing producer price
   const boxOutputs = []; // {workerId, good, amount}
   for(const box of state.land){
     if(box.workerId === null) continue;
@@ -404,11 +436,28 @@ function processTurn(){
     boxOutputs.push({ workerId: box.workerId, good: box.good, amount: amount });
   }
 
-  // 3. Farmer payment at last closing local price
-  for(const o of boxOutputs){
+  // 3. Farmer payment at last closing producer price, drawn from the Market Fund —
+  //    this is the hard cap on how much new money can enter the economy this turn.
+  //    Fund drips 100 + turn_number each turn, then pays out grain farms first, then wine.
+  //    If the fund runs dry, remaining farms this turn are simply unpaid (no partial pay).
+  state.marketFund += 100 + t;
+  const payOrder = boxOutputs.slice().sort((a,b)=>{
+    if(a.good===b.good) return 0;
+    return a.good==="grain" ? -1 : 1; // grain before wine
+  });
+  let unpaidCount = 0;
+  for(const o of payOrder){
     const w = pop(o.workerId);
-    if(w) w.pocket += o.amount * payoutPrice[o.good];
+    if(!w) continue;
+    const cost = o.amount * payoutPrice[o.good];
+    if(state.marketFund >= cost){
+      state.marketFund -= cost;
+      w.pocket += cost;
+    } else {
+      unpaidCount++;
+    }
   }
+  if(unpaidCount>0) addLog("Market Fund ran dry — "+unpaidCount+" farm(s) went unpaid this turn.", "death");
 
   // 4. Trade (settled at world price, funded/credited via treasury)
   for(const good of ["grain","wine","tools"]){
@@ -429,34 +478,41 @@ function processTurn(){
     }
   }
 
-  // 5. Recalculate local price (once, post-trade) — only recalc point this turn
-  // changed floor of local pricces to 20%
+  // 5. Recalculate producer price (once, post-trade) — only recalc point this turn
+  //    then derive retail price = producer price * (1 + taxRate)
   const pc = popCount() || 1;
   for(const good of ["grain","wine","tools"]){
     const demand = pc * DEMAND_PER_POP[good];
     const ratio = demand / (state.stockpile[good] + 1);
     state.localPrice[good] = GLOBAL_PRICE[good] * clamp(ratio, 0.2, 2);
+    const rate = state.taxRate[good] || 0; // tools: no tax window, rate stays 0
+    state.retailPrice[good] = state.localPrice[good] * (1 + rate);
   }
 
-  // 6. Morning market — birth order scan, price locked
+  // 6. Morning market — birth order scan, price locked. Pops pay retail price;
+  //    the producer-price portion is destroyed (already paid to farmers at production),
+  //    the tax markup portion goes to treasury.
   const scanOrder = popsIn(()=>true);
   let hungryCount = 0, wellFedCount = 0;
   for(const p of scanOrder){
     p.feedStatus = 0;
     // round 1: 5 grain
-    const grainCost1 = 5 * state.localPrice.grain;
-    if(p.pocket >= grainCost1 && state.stockpile.grain >= 5){
-      p.pocket -= grainCost1;
+    const grainRetail1 = 5 * state.retailPrice.grain;
+    const grainTaxCut1 = grainRetail1 - 5 * state.localPrice.grain;
+    if(p.pocket >= grainRetail1 && state.stockpile.grain >= 5){
+      p.pocket -= grainRetail1;
       state.stockpile.grain -= 5;
-      state.treasury += grainCost1 * 0.2; // 20% survives as tax, 80% destroyed
+      state.treasury += grainTaxCut1;
       // round 2: 5 more grain + wine
-      const grainCost2 = 5 * state.localPrice.grain;
-      const wineCost = 5 * state.localPrice.wine;
-      const canGrain2 = p.pocket >= grainCost2 && state.stockpile.grain >= 5;
-      const canWine = p.pocket >= (canGrain2? grainCost2:0) + wineCost && state.stockpile.wine >= 5;
+      const grainRetail2 = 5 * state.retailPrice.grain;
+      const grainTaxCut2 = grainRetail2 - 5 * state.localPrice.grain;
+      const wineRetail = 5 * state.retailPrice.wine;
+      const wineTaxCut = wineRetail - 5 * state.localPrice.wine;
+      const canGrain2 = p.pocket >= grainRetail2 && state.stockpile.grain >= 5;
+      const canWine = p.pocket >= (canGrain2? grainRetail2:0) + wineRetail && state.stockpile.wine >= 5;
       if(canGrain2 && canWine){
-        p.pocket -= grainCost2; state.stockpile.grain -= 5; state.treasury += grainCost2*0.2;
-        p.pocket -= wineCost; state.stockpile.wine -= 5; state.treasury += wineCost*0.2;
+        p.pocket -= grainRetail2; state.stockpile.grain -= 5; state.treasury += grainTaxCut2;
+        p.pocket -= wineRetail; state.stockpile.wine -= 5; state.treasury += wineTaxCut;
         p.feedStatus = 1;
         wellFedCount++;
       } else {
@@ -473,14 +529,32 @@ function processTurn(){
     }
   }
 
-  // 7. Education
+  // 6b. Auto-export arbitrage — sells off leftover stockpile after pops have had first chance to
+  //     buy. When producer price sags well below global price, the market dumps a slice abroad
+  //     instead of letting it just accumulate. Deepest tier only. Revenue refills the Market Fund,
+  //     since that's the pool that needs cash to keep paying farmers.
+  for(const good of ["grain","wine","tools"]){
+    const ratio = state.localPrice[good] / GLOBAL_PRICE[good];
+    let sellFrac = 0;
+    for(const tier of AUTO_EXPORT_TIERS){
+      if(ratio < tier.maxRatio){ sellFrac = tier.sellFrac; break; }
+    }
+    if(sellFrac > 0 && state.stockpile[good] > 0){
+      const qty = state.stockpile[good] * sellFrac;
+      const revenue = qty * GLOBAL_PRICE[good];
+      state.stockpile[good] -= qty;
+      state.marketFund += revenue;
+      addLog("Market auto-exported "+qty.toFixed(1)+" leftover "+good+" (local price "+Math.round(ratio*100)+"% of global) for "+revenue.toFixed(0)+"c into the Market Fund.", "");
+    }
+  }
+
+  // 7. Education — publicly funded, 1c/turn from treasury
   for(const p of popsIn(l=>l.type==="education")){
-    // we establish national education, or by the methodist church. 
     if(state.treasury >= 1){
-        state.treasury -= 1;
-        const subj = p.eduSubject;
-        p.edu[subj] = Math.min(2, p.edu[subj] + 0.2);
-      }
+      state.treasury -= 1;
+      const subj = p.eduSubject;
+      p.edu[subj] = Math.min(2, p.edu[subj] + 0.2);
+    }
   }
 
   // 8. Tech research
@@ -513,11 +587,12 @@ function processTurn(){
     }
   }
 
-  // 10. Social spending
+  // 10. Social spending — configurable amount, funding check matches payout
+  const ssAmount = Math.max(0, state.socialSecurityAmount || 0);
   for(const p of state.pops.filter(p=>p.alive && p.social)){
-    if(state.treasury >= 100){
-      state.treasury -= 70;
-      p.pocket += 70;
+    if(state.treasury >= ssAmount){
+      state.treasury -= ssAmount;
+      p.pocket += ssAmount;
     }
   }
 
@@ -533,7 +608,15 @@ function processTurn(){
     state.hungerMeter = 100;
   }
 
-  // 12. GDP (decorative)
+  // 12. Waste — a slice of whatever remains in stockpile evaporates at end of turn, rounded down
+  for(const good of ["grain","wine","tools"]){
+    const lost = Math.floor(state.stockpile[good] * WASTE_RATE[good]);
+    if(lost > 0){
+      state.stockpile[good] -= lost;
+    }
+  }
+
+  // 13. GDP (decorative)
   state.gdp = GLOBAL_PRICE.grain*turnProduction.grain + GLOBAL_PRICE.wine*turnProduction.wine + GLOBAL_PRICE.tools*turnProduction.tools;
 
   addLog("Turn "+t+" closed. "+hungryCount+" hungry, "+wellFedCount+" well-fed.", "");
@@ -670,10 +753,33 @@ function renderPrices(){
   ["grain","wine","tools"].forEach(good=>{
     const pc = document.createElement("div");
     pc.className = "pc";
+    const showRetail = good !== "tools"; // tools has no consumer tax window
     pc.innerHTML = '<div class="g">'+good+'</div>'+
       '<div class="p">'+state.localPrice[good].toFixed(2)+'c</div>'+
+      (showRetail ? '<div class="p2">retail '+state.retailPrice[good].toFixed(2)+'c</div>' : '') +
       '<div class="stock">stock: '+state.stockpile[good].toFixed(1)+'</div>';
     box.appendChild(pc);
+  });
+}
+
+function renderTaxes(){
+  const wrap = document.getElementById("taxrows");
+  wrap.innerHTML = "";
+  ["grain","wine"].forEach(good=>{
+    const row = document.createElement("div");
+    row.className = "taxrow";
+    const pct = Math.round(state.taxRate[good]*100);
+    row.innerHTML = '<div class="lbl">'+good+'</div>'+
+      '<input type="range" min="0" max="100" step="1" value="'+pct+'" data-good="'+good+'">'+
+      '<div class="val">'+pct+'%</div>';
+    wrap.appendChild(row);
+    const range = row.querySelector("input[type=range]");
+    const val = row.querySelector(".val");
+    range.addEventListener("input", (e)=>{
+      const v = parseInt(e.target.value,10)/100;
+      state.taxRate[good] = v;
+      val.textContent = e.target.value+"%";
+    });
   });
 }
 
@@ -727,10 +833,13 @@ function renderLog(){
 function renderStatusBar(){
   document.getElementById("s-turn").textContent = state.turn;
   document.getElementById("s-treasury").textContent = Math.round(state.treasury);
+  document.getElementById("s-marketfund").textContent = Math.round(state.marketFund);
   document.getElementById("s-gdp").textContent = Math.round(state.gdp);
   document.getElementById("s-hunger").textContent = state.hungerMeter;
   document.getElementById("s-victory").textContent = Math.min(state.victoryMeter,999)+"/100";
   document.getElementById("s-pop").textContent = popCount();
+  const ssInput = document.getElementById("ss-amount");
+  if(document.activeElement !== ssInput){ ssInput.value = state.socialSecurityAmount; }
 }
 
 function render(){
@@ -738,6 +847,7 @@ function render(){
   renderLandGrid();
   renderSideBoxes();
   renderPrices();
+  renderTaxes();
   renderTrade();
   renderTech();
   renderLog();
@@ -746,6 +856,9 @@ function render(){
 /* ============================ INIT / EVENTS ============================ */
 document.getElementById("btn-turn").addEventListener("click", processTurn);
 document.getElementById("techfocus").addEventListener("change", (e)=>{ state.techFocus = e.target.value; });
+document.getElementById("ss-amount").addEventListener("input", (e)=>{
+  state.socialSecurityAmount = Math.max(0, parseInt(e.target.value,10)||0);
+});
 document.body.addEventListener("click", ()=>{ /* clicking empty space clears selection */ });
 
 initGame();
