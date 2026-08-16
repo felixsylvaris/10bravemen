@@ -265,6 +265,7 @@
 const GLOBAL_PRICE = { grain: 10, wine: 30, tools: 60 };
 const BASE_PROD = { grain: 10, wine: 5 };
 const DEMAND_PER_POP = { grain: 10, wine: 5, tools: 1 };
+const SUPPLY_SENSITIVITY = 0.2;
 const WASTE_RATE = { grain: 0.10, wine: 0.05, tools: 0.05 }; // fraction of stockpile lost at end of turn, rounded down
 // When producer price sags well below global price, the market auto-dumps a slice abroad rather than
 // hoarding a glut forever. Tiers checked deepest-first; only one tier applies (not stacked).
@@ -483,7 +484,9 @@ function processTurn(){
   const pc = popCount() || 1;
   for(const good of ["grain","wine","tools"]){
     const demand = pc * DEMAND_PER_POP[good];
-    const ratio = demand / (10*(state.stockpile[good]) + 1);
+    const effectiveStock = SUPPLY_SENSITIVITY * state.stockpile[good]
+                      + (1 - SUPPLY_SENSITIVITY) * demand;
+    const ratio = demand / (effectiveStock + 1);
     state.localPrice[good] = GLOBAL_PRICE[good] * clamp(ratio, 0.2, 2);
     const rate = state.taxRate[good] || 0; // tools: no tax window, rate stays 0
     state.retailPrice[good] = state.localPrice[good] * (1 + rate);
